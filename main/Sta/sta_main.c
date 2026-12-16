@@ -10,8 +10,10 @@
 #include "drv_spiffs.h"
 #include "drv_lcd.h"
 #include "sta_ui_home.h"
+#include "app_wifi.h"
 #include "proj_cfg.h"
 #include "board.h"
+#include "sta_mfg.h"
 #include "sta_main.h"
 
 static const char *TAG = "Sta_MsgTask";
@@ -116,7 +118,15 @@ static void sta_init(void)
         Sta_Ui_HardWare_Init();
     #endif
 
-    
+    #if defined(PERIPHERAL_UART_CONSOLE_ENABLE) && (PERIPHERAL_UART_CONSOLE_ENABLE == 1)
+        Sta_Mfg_Init();
+    #endif
+
+    /* 异步联网，不阻塞按键状态机等待 IP。空 SSID 时不启动。 */
+    ret = App_Wifi_Init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(ret));
+    }
 }
 
 /* ==================== 状态机主任务 ==================== */

@@ -49,5 +49,11 @@
 /* KEY */   
 #define KEY_PIN             GPIO_NUM_0
 
+/* UART0 (CH343 USB转串口控制台) */
+#define UART_CMD_NUM        0
+#define UART_CMD_BAUD       115200
+#define UART_CMD_TX_PIN     GPIO_NUM_43
+#define UART_CMD_RX_PIN     GPIO_NUM_44
+
 
 #endif

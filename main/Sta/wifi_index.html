@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32 · 设备状态</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0b1220; color: #eef4ff; }
+    main { max-width: 850px; margin: 8vh auto; padding: 24px; }
+    .tag { color: #5eead4; letter-spacing: 3px; font-size: 12px; }
+    h1 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 12px; }
+    p { color: #a5b4cc; line-height: 1.7; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 28px 0; }
+    article { background: #131f34; border: 1px solid #273550; border-radius: 18px; padding: 24px; }
+    article span { color: #a5b4cc; font-size: 14px; }
+    article strong { display: block; font-size: 25px; margin-top: 14px; overflow-wrap: anywhere; }
+    button { background: #5eead4; color: #09201e; border: 0; border-radius: 10px; padding: 12px 20px; font-weight: 700; cursor: pointer; }
+    #connection { font-size: 14px; min-height: 24px; }
+    footer { border-top: 1px solid #273550; margin-top: 30px; padding-top: 18px; color: #8192ae; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">ESP32-S3 / LOCAL DEVICE</div>
+    <h1>你好，设备已联网。</h1>
+    <p>这个网页由 ESP32 提供。数据每 2 秒自动更新，与你的 LCD 界面独立运行。</p>
+    <div class="grid">
+      <article><span>设备 IP 地址</span><strong id="ip">—</strong></article>
+      <article><span>运行时间</span><strong id="uptime">—</strong></article>
+      <article><span>内部空闲堆</span><strong id="internal">—</strong></article>
+      <article><span>PSRAM 空闲堆</span><strong id="psram">—</strong></article>
+    </div>
+    <button id="refresh" type="button">立即刷新</button>
+    <p id="connection" role="status">正在读取设备数据…</p>
+    <footer>学习示例 · 仅用于可信局域网 · 当前尚未实现 OTA</footer>
+  </main>
+  <script>
+    const el = id => document.getElementById(id);
+    const kib = value => (value / 1024).toFixed(1) + ' KiB';
+    let busy = false;
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch('/api/status', {
+          cache: 'no-store', signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.json();
+        el('ip').textContent = data.ip;
+        el('uptime').textContent = data.uptime_seconds + ' 秒';
+        el('internal').textContent = kib(data.internal_free);
+        el('psram').textContent = kib(data.psram_free);
+        el('connection').textContent = '● 已连接 · 更新于 ' + new Date().toLocaleTimeString();
+      } catch (error) {
+        el('connection').textContent = '○ 读取失败，请检查设备是否在线、IP 是否变化。';
+      } finally {
+        busy = false;
+      }
+    }
+    el('refresh').addEventListener('click', refresh);
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>
