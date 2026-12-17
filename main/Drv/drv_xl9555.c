@@ -4,6 +4,9 @@
 
 static const char *TAG = "Drv_XL9555";
 
+/* 记录当前配置为输入的引脚，bit0~7=P0，bit8~15=P1 */
+static uint16_t s_input_mask = 0xFFFF;
+
 /**
  * @brief 添加i2c设备，将全部寄存器配置为输出，避免触发中断
  * @param none
@@ -52,7 +55,13 @@ void Drv_XL9555_IO_Cfg(XL9555_Port_e port, Drv_XL9555_Dir_e dir)
         reg_addr = XL9555_CONFIG_PORT1_REG;
         bit_pos = port - 8;
     }
-    Hal_I2C_Read(I2C_XL9555_DEV, reg_addr, &reg_val, 1, 1000);
+
+    if (Hal_I2C_Read(I2C_XL9555_DEV, reg_addr, &reg_val, 1, 1000) != ESP_OK) 
+    {
+        ESP_LOGE(TAG, "read config reg faild");
+        return;
+    }
+
     if(dir == XL9555_DIR_OUT)
     {
         reg_val &= ~(1 << bit_pos); // 设置为输出
@@ -61,9 +70,19 @@ void Drv_XL9555_IO_Cfg(XL9555_Port_e port, Drv_XL9555_Dir_e dir)
     {
         reg_val |= (1 << bit_pos);  // 设置为输入
     }
-    Hal_I2C_Write(I2C_XL9555_DEV, reg_addr, &reg_val, 1,1000);
-}
 
+    if (Hal_I2C_Write(I2C_XL9555_DEV, reg_addr, &reg_val, 1, 1000) != ESP_OK) {
+        ESP_LOGE(TAG, "write config reg faild");
+        return;
+    }
+
+    /*配置成功，更新掩码*/
+    if (dir == XL9555_DIR_IN) {
+        s_input_mask |= (uint16_t)(1U << (uint16_t)port);
+    } else {
+        s_input_mask &= (uint16_t)~(1U << (uint16_t)port);
+    }
+}
 
 /**
  * @brief xl9555引脚输出设置
@@ -119,4 +138,35 @@ uint8_t Drv_XL9555_Get_Val(XL9555_Port_e port)
         Hal_I2C_Read(I2C_XL9555_DEV, XL9555_INPUT_PORT1_REG, &val, 1, 1000);
     }
     return (val & (1 << bit_pos)) ? 1 : 0;
+}
+
+/**
+ * @brief 一次 I2C 读取全部 16 个引脚输入电平
+ * @param port0  P0 输入电平
+ * @param port1  P1 输入电平
+ * @return ESP_OK 成功 / 其他失败
+ */
+esp_err_t Drv_XL9555_Get_Input_Ports(uint8_t *port0, uint8_t *port1)
+{
+    if (port0 == NULL || port1 == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t buf[2] = {0};
+    esp_err_t ret = Hal_I2C_Read(I2C_XL9555_DEV,
+                                 XL9555_INPUT_PORT0_REG,
+                                 buf, 2, 1000);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "read input ports faild :%d", ret);
+        return ret;
+    }
+
+    *port0 = buf[0];
+    *port1 = buf[1];
+    return ESP_OK;
+}
+
+uint16_t Drv_XL9555_Get_Input_Mask(void)
+{
+    return s_input_mask;
 }

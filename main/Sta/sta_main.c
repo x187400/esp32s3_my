@@ -118,49 +118,58 @@ static void sta_init(void)
         Sta_Ui_HardWare_Init();
     #endif
 
-    #if defined(PERIPHERAL_UART_CONSOLE_ENABLE) && (PERIPHERAL_UART_CONSOLE_ENABLE == 1)
-        Sta_Mfg_Init();
-    #endif
-
     /* 异步联网，不阻塞按键状态机等待 IP。空 SSID 时不启动。 */
     ret = App_Wifi_Init();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(ret));
     }
+
+    /* 当全部有关xl9555的port初始化完成后，获取全部电平状态。 */
+    #if defined(PERIPHERAL_XL9555_ENABLE) && (PERIPHERAL_XL9555_ENABLE == 1)
+        App_XL9555_Get_All_Val();
+    #endif
 }
 
 /* ==================== 状态机主任务 ==================== */
 static void Sta_main(void)
 {
-    static bool stakeyInt = false;
-    switch (staMainEvent) {
+    switch (staMainEvent) 
+    {
         case STA_IDLE_EVENT:
-            if(sta_xl9555_int_flag)
+            if (sta_xl9555_int_flag)
             {
-                staMainEvent = STA_XL9555_INT_EVENT;
                 sta_xl9555_int_flag = false;
+                staMainEvent = STA_XL9555_INT_EVENT;
             }
-
-            stakeyInt = App_Key_Int_Trigger_Check();
-            if(stakeyInt == true)
+            else if (App_Key_Int_Trigger_Check())
             {
                 staMainEvent = STA_KEY_EVENT;
             }
-            
             break;
 
         case STA_XL9555_INT_EVENT:
-            stakeyInt = App_XL9555_Key_Int_Trigger_Check();
-            if(stakeyInt == true)
+        {
+            switch (App_XL9555_Get_Int_Event()) 
             {
-                staMainEvent = STA_KEY_EVENT;
-            }
-            else
-            {
-                staMainEvent = STA_IDLE_EVENT;
+                case APP_XL9555_EVT_KEY:
+                    staMainEvent = STA_KEY_EVENT;
+                    break;
+
+                case APP_XL9555_EVT_AP_INT:
+                case APP_XL9555_EVT_QMA_INT:
+                case APP_XL9555_EVT_CTP_INT:
+                case APP_XL9555_EVT_IO:
+                    /* 其他引脚事件后续在这里扩展处理 */
+                    staMainEvent = STA_IDLE_EVENT;
+                    break;
+
+                case APP_XL9555_EVT_NONE:
+                default:
+                    staMainEvent = STA_IDLE_EVENT;
+                    break;
             }
             break;
-
+        }
 
         case STA_KEY_EVENT:
             App_Key_Scan();
@@ -178,7 +187,13 @@ static void Sta_main(void)
 static void Sta_Task(void *pvParameters)
 {
     sta_board_init();
+    
     sta_init();
+
+    #if defined(PERIPHERAL_UART_CONSOLE_ENABLE) && (PERIPHERAL_UART_CONSOLE_ENABLE == 1)
+        Sta_Mfg_Init();
+    #endif
+
     while (1) {
         Msg_t msg;
         if (Rtos_Queue_Receive(&msg, pdMS_TO_TICKS(10)) == pdPASS) 

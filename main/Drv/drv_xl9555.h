@@ -13,6 +13,7 @@
 #define XL9555_CONFIG_PORT1_REG          7 /* 配置P1寄存器用于配置P1端口的做为输入(1)或是输出(0) */
 
 #include <stdint.h>
+#include "esp_err.h"
 
 typedef enum{
     XL9555_DIR_OUT = 0,
@@ -42,5 +43,21 @@ void Drv_XL9555_Init(void);
 void Drv_XL9555_IO_Cfg(XL9555_Port_e port, Drv_XL9555_Dir_e dir);
 void Drv_XL9555_Set_Val(XL9555_Port_e port, uint8_t val);
 uint8_t Drv_XL9555_Get_Val(XL9555_Port_e port);
+
+/**
+ * @brief  一次 I2C 读取 XL9555 的 Input Port0 和 Input Port1
+ * @note   XL9555 读寄存器时会在寄存器对内自动切换：
+ *         起始命令 0x00 连续读 2 字节，第一字节为 P0，第二字节为 P1
+ * @param  port0  P0 输入电平输出
+ * @param  port1  P1 输入电平输出
+ * @return ESP_OK 成功 / 其他失败
+ */
+esp_err_t Drv_XL9555_Get_Input_Ports(uint8_t *port0, uint8_t *port1);
+
+/**
+ * @brief  获取当前配置为输入模式的引脚掩码
+ * @return bit0~7 对应 P0.0~P0.7，bit8~15 对应 P1.0~P1.7，1 表示输入
+ */
+uint16_t Drv_XL9555_Get_Input_Mask(void);
 
 #endif
