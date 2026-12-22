@@ -38,7 +38,7 @@ void Hal_I2C_Add_dev(i2c_addr_bit_len_t addr_len, uint16_t addr,uint32_t clk_spe
         .device_address = addr,
         .scl_speed_hz = clk_speed,
     };
-    ret = i2c_master_bus_add_device(i2c_bus_handle, &i2c_dev_config,&i2c_dev_handle[dev]);
+    ret = i2c_master_bus_add_device(Board_I2C_Get_Bus_Handle(), &i2c_dev_config,&i2c_dev_handle[dev]);
     if(ret != ESP_OK)
     {
         ESP_LOGE(TAG,"i2c add %s device faild :%d",hal_i2c_dev_str(dev),ret);

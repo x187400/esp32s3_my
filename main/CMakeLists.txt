@@ -20,6 +20,11 @@ set(include_dirs
     "Config"
 )
 
+# 跟踪新增源文件，保持当前目录式组织。
+foreach(src_dir IN LISTS src_dirs)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${src_dir}")
+endforeach()
+
 idf_component_register(SRC_DIRS ${src_dirs}
                        INCLUDE_DIRS ${include_dirs}
                        EMBED_TXTFILES "Sta/wifi_index.html")

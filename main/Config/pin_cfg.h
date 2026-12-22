@@ -17,6 +17,7 @@
 #define XL9555_ADDR         0x20
 #define E2PROM_ADDR         0x50
 #define TOUCH_ADDR          0x2E
+#define ES8311_ADDR         0x18
 #define I2C_PORT            0
 #define I2C_INT_PIN         GPIO_NUM_3
 #define I2C_SDA_PIN         GPIO_NUM_48

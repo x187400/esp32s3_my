@@ -6,7 +6,8 @@
 #include "app_xl9555.h"
 #include "app_key.h"
 #include "app_e2prom.h"
-#include "drv_sdCard.h"
+#include "app_es8311.h"
+#include "app_sdCard.h"
 #include "drv_spiffs.h"
 #include "drv_lcd.h"
 #include "sta_ui_home.h"
@@ -33,6 +34,7 @@ static void sta_board_init(void)
     I2C_Interupt_Callback_Register(sta_i2c_int_handler);
     Board_I2C_Init();
     Borad_SPI_Init();
+    Board_I2S_Init();
 }
 
 /* ==================== 按键事件触发 ==================== */
@@ -41,12 +43,12 @@ static void key0_double_click_event(void) {App_Led_Set(LED_BLUE,LED_ON);}
 static void key0_long_press_event(void) {App_Beep_Set(BEEP_ON);}
 static void key0_long_press_release_event(void) {App_Beep_Set(BEEP_OFF);}
 
-static void key1_click_event(void) {}
-static void key1_double_click_event(void) {}
+static void key1_click_event(void) {App_Es8311_Play_Action(AUDIO_CMD_PAUSE);}
+static void key1_double_click_event(void) {App_Es8311_Play_Action(AUDIO_CMD_PLAY);}
 static void key1_long_press_event(void) {}
 static void key1_long_press_release_event(void) {}
 
-static void key2_click_event(void) {}
+static void key2_click_event(void) {App_Es8311_PlayerOpen();}
 static void key2_double_click_event(void) {}
 static void key2_long_press_event(void) {}
 static void key2_long_press_release_event(void) {}
@@ -89,7 +91,6 @@ static void Sta_Msg_Task(Msg_t msg)
 static void sta_init(void)
 {
     esp_err_t ret = ESP_OK;
-    size_t bytes_total, bytes_free;
     #if defined(PERIPHERAL_XL9555_ENABLE) && (PERIPHERAL_XL9555_ENABLE == 1)
         App_XL9555_Init();
     #endif  
@@ -117,6 +118,15 @@ static void sta_init(void)
     #if defined(PERIPHERAL_LVGL_ENABLE) && (PERIPHERAL_LVGL_ENABLE == 1)
         Sta_Ui_HardWare_Init();
     #endif
+
+    #if defined(PERIPHERAL_ES8311_ENABLE) && (PERIPHERAL_ES8311_ENABLE == 1)
+        App_Es8311_Init();
+    #endif
+
+    ret = App_SD_Card_Init();
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "SD card init failed: %s", esp_err_to_name(ret));
+    }
 
     /* 异步联网，不阻塞按键状态机等待 IP。空 SSID 时不启动。 */
     ret = App_Wifi_Init();

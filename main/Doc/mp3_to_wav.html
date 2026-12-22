@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地 MP3 转 WAV</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b1220; color: #eef4ff; }
+    main { max-width: 640px; margin: 8vh auto; padding: 24px; }
+    section { background: #131f34; border: 1px solid #273550; border-radius: 18px; padding: 24px; }
+    h1 { margin-top: 0; }
+    p { color: #bac8de; line-height: 1.65; overflow-wrap: anywhere; }
+    .format { color: #5eead4; font-weight: 700; }
+    input { display: block; max-width: 100%; margin: 12px 0 20px; }
+    button, a { display: inline-block; border: 0; border-radius: 8px; padding: 10px 14px; margin: 4px 4px 4px 0; background: #5eead4; color: #09201e; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <h1>本地 MP3 转 WAV</h1>
+      <p class="format">ESP32 格式：48,000 Hz · 16 位 PCM（小端）· 双声道</p>
+      <p>转换只在浏览器内进行，不上传文件。要保存到项目的 doc 目录，可点击「另存 WAV」并选择该目录；也可以直接下载。</p>
+      <form id="converter">
+        <label for="source">选择 MP3 文件</label>
+        <input id="source" type="file" accept=".mp3,audio/mpeg" required>
+        <button id="convert" type="submit">转换为 WAV</button>
+      </form>
+      <p id="status" role="status">请选择要转换的文件。</p>
+      <a id="download" hidden>下载 WAV</a>
+      <button id="save" type="button" hidden>另存 WAV</button>
+      <p id="save-status" role="status"></p>
+    </section>
+  </main>
+  <script>
+    const SAMPLE_RATE = 48000;
+    const UPLOAD_LIMIT = 64 * 1024 * 1024;
+    const el = id => document.getElementById(id);
+    let result = null;
+
+    function encodeWav(audio) {
+      const channels = 2;
+      const blockAlign = channels * 2;
+      const dataBytes = audio.length * blockAlign;
+      if (dataBytes > 0xffffffff - 36) throw new Error('音频太长，超过标准 WAV 容量。');
+      const wav = new ArrayBuffer(44 + dataBytes);
+      const view = new DataView(wav);
+      const fourCC = (offset, text) => {
+        for (let i = 0; i < 4; i++) view.setUint8(offset + i, text.charCodeAt(i));
+      };
+      fourCC(0, 'RIFF');
+      view.setUint32(4, 36 + dataBytes, true);
+      fourCC(8, 'WAVE');
+      fourCC(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, channels, true);
+      view.setUint32(24, audio.sampleRate, true);
+      view.setUint32(28, audio.sampleRate * blockAlign, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, 16, true);
+      fourCC(36, 'data');
+      view.setUint32(40, dataBytes, true);
+
+      const left = audio.getChannelData(0);
+      const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
+      const toInt16 = value => {
+        const clamped = Math.max(-1, Math.min(1, value));
+        return Math.round(clamped * (clamped < 0 ? 32768 : 32767));
+      };
+      for (let frame = 0, offset = 44; frame < audio.length; frame++, offset += blockAlign) {
+        view.setInt16(offset, toInt16(left[frame]), true);
+        view.setInt16(offset + 2, toInt16(right[frame]), true);
+      }
+      return wav;
+    }
+
+    el('converter').addEventListener('submit', async event => {
+      event.preventDefault();
+      const file = el('source').files[0];
+      if (!file || el('convert').disabled) return;
+      if (result) URL.revokeObjectURL(result.url);
+      result = null;
+      el('download').hidden = true;
+      el('download').removeAttribute('href');
+      el('save').hidden = true;
+      el('save-status').textContent = '';
+      el('convert').disabled = true;
+      el('source').disabled = true;
+      el('status').textContent = '正在解码并转换，请稍候…';
+      try {
+        const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Context) throw new Error('当前浏览器不支持 Web Audio，请使用新版 Chrome、Edge 或 Firefox。');
+        // decodeAudioData 会将整段音频重采样到上下文的 48 kHz。
+        const context = new Context(2, 1, SAMPLE_RATE);
+        const audio = await context.decodeAudioData(await file.arrayBuffer());
+        const blob = new Blob([encodeWav(audio)], { type: 'audio/wav' });
+        result = { blob, url: URL.createObjectURL(blob), name: file.name.replace(/\.mp3$/i, '') + '.wav' };
+        el('download').href = result.url;
+        el('download').download = result.name;
+        el('download').hidden = false;
+        el('save').hidden = typeof window.showSaveFilePicker !== 'function';
+        const warning = blob.size > UPLOAD_LIMIT ? ' 超过 ESP32 网页的 64 MiB 上传限制，需先裁剪。' : '';
+        el('status').textContent = `转换完成：${audio.duration.toFixed(1)} 秒，${(blob.size / 1048576).toFixed(2)} MiB。${warning}`;
+      } catch (error) {
+        el('status').textContent = '转换失败：' + (error.name === 'EncodingError' ? '无法解码，请检查 MP3 文件。' : error.message);
+      } finally {
+        el('source').disabled = false;
+        el('convert').disabled = false;
+      }
+    });
+
+    el('save').addEventListener('click', async () => {
+      const wav = result;
+      if (!wav) return;
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: wav.name,
+          types: [{ description: 'WAV 音频', accept: { 'audio/wav': ['.wav'] } }]
+        });
+        const stream = await handle.createWritable();
+        try {
+          await stream.write(wav.blob);
+          await stream.close();
+        } catch (error) {
+          await stream.abort().catch(() => {});
+          throw error;
+        }
+        el('save-status').textContent = '已保存：' + handle.name;
+      } catch (error) {
+        if (error.name !== 'AbortError') el('save-status').textContent = '无法另存，请使用「下载 WAV」。';
+      }
+    });
+  </script>
+</body>
+</html>

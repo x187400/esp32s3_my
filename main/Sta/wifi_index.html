@@ -15,7 +15,13 @@
     article { background: #131f34; border: 1px solid #273550; border-radius: 18px; padding: 24px; }
     article span { color: #a5b4cc; font-size: 14px; }
     article strong { display: block; font-size: 25px; margin-top: 14px; overflow-wrap: anywhere; }
+    article small { display: block; color: #8192ae; font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
     button { background: #5eead4; color: #09201e; border: 0; border-radius: 10px; padding: 12px 20px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .audio { margin-top: 24px; }
+    .audio h2 { margin-top: 0; }
+    .audio input, .audio progress { display: block; width: 100%; margin: 12px 0; }
+    .audio progress[hidden] { display: none; }
     #connection { font-size: 14px; min-height: 24px; }
     footer { border-top: 1px solid #273550; margin-top: 30px; padding-top: 18px; color: #8192ae; font-size: 13px; }
   </style>
@@ -28,19 +34,41 @@
     <div class="grid">
       <article><span>设备 IP 地址</span><strong id="ip">—</strong></article>
       <article><span>运行时间</span><strong id="uptime">—</strong></article>
-      <article><span>内部空闲堆</span><strong id="internal">—</strong></article>
-      <article><span>PSRAM 空闲堆</span><strong id="psram">—</strong></article>
+      <article><span>Wi-Fi 信号</span><strong id="rssi">—</strong></article>
+      <article><span>内部 SRAM（已用 / 总量）</span><strong id="internal">—</strong><small id="internal-free"></small></article>
+      <article><span>PSRAM（已用 / 总量）</span><strong id="psram">—</strong><small id="psram-free"></small></article>
+      <article><span>SD 卡（已用 / 总量）</span><strong id="sd">—</strong><small id="sd-free"></small></article>
+      <article><span>播放状态</span><strong id="player">—</strong><small id="song"></small></article>
+      <article><span>音量 / 静音</span><strong id="volume">—</strong></article>
     </div>
     <button id="refresh" type="button">立即刷新</button>
     <p id="connection" role="status">正在读取设备数据…</p>
+    <article class="audio">
+      <h2>WAV 音频上传</h2>
+      <p>插入已格式化的 FAT32 SD 卡。ESP32 会直接接收文件并写入卡中，不会自动播放。</p>
+      <form id="audio-form">
+        <label for="audio-file">选择 WAV（最多 64 MiB；保留原文件名，同名才替换）</label>
+        <input id="audio-file" type="file" accept=".wav,audio/wav,audio/x-wav" required>
+        <button id="audio-submit" type="submit">上传到 SD 卡</button>
+        <progress id="audio-progress" max="100" value="0" aria-label="上传进度" hidden></progress>
+      </form>
+      <p id="audio-status" role="status"></p>
+    </article>
     <footer>学习示例 · 仅用于可信局域网 · 当前尚未实现 OTA</footer>
   </main>
   <script>
     const el = id => document.getElementById(id);
-    const kib = value => (value / 1024).toFixed(1) + ' KiB';
+    const bytes = value => {
+      if (value >= 1024 ** 3) return (value / 1024 ** 3).toFixed(1) + ' GiB';
+      if (value >= 1024 ** 2) return (value / 1024 ** 2).toFixed(1) + ' MiB';
+      if (value >= 1024) return (value / 1024).toFixed(1) + ' KiB';
+      return value + ' B';
+    };
+    const states = ['空闲', '播放中', '暂停', '错误'];
     let busy = false;
+    let uploading = false;
     async function refresh() {
-      if (busy) return;
+      if (busy || uploading) return;
       busy = true;
       try {
         const response = await fetch('/api/status', {
@@ -50,8 +78,16 @@
         const data = await response.json();
         el('ip').textContent = data.ip;
         el('uptime').textContent = data.uptime_seconds + ' 秒';
-        el('internal').textContent = kib(data.internal_free);
-        el('psram').textContent = kib(data.psram_free);
+        el('rssi').textContent = data.wifi_connected ? data.wifi_rssi + ' dBm' : '未连接';
+        el('internal').textContent = bytes(data.internal_used) + ' / ' + bytes(data.internal_total);
+        el('internal-free').textContent = '空闲 ' + bytes(data.internal_free);
+        el('psram').textContent = data.psram_total ? bytes(data.psram_used) + ' / ' + bytes(data.psram_total) : '不可用';
+        el('psram-free').textContent = data.psram_total ? '空闲 ' + bytes(data.psram_free) : '';
+        el('sd').textContent = data.sd_mounted ? bytes(data.sd_used) + ' / ' + bytes(data.sd_total) : '未挂载';
+        el('sd-free').textContent = data.sd_mounted ? '剩余 ' + bytes(data.sd_free) : '';
+        el('player').textContent = states[data.player_state] ?? '未知';
+        el('song').textContent = data.current_song || '无';
+        el('volume').textContent = data.volume + '%' + (data.muted ? '（静音）' : '');
         el('connection').textContent = '● 已连接 · 更新于 ' + new Date().toLocaleTimeString();
       } catch (error) {
         el('connection').textContent = '○ 读取失败，请检查设备是否在线、IP 是否变化。';
@@ -59,6 +95,47 @@
         busy = false;
       }
     }
+    el('audio-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (uploading) return;
+        const file = el('audio-file').files[0];
+        const status = el('audio-status');
+        const progress = el('audio-progress');
+        const button = el('audio-submit');
+        progress.hidden = true;
+        if (!file || !/\.wav$/i.test(file.name) || file.size < 12 || file.size > 64 * 1024 * 1024) {
+          status.textContent = '请选择有效的 WAV，大小不能超过 64 MiB。';
+          return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/audio');
+        xhr.setRequestHeader('Content-Type', 'audio/wav');
+        xhr.setRequestHeader('X-Audio-Filename', encodeURIComponent(file.name));
+        uploading = true;
+        button.disabled = true;
+        progress.hidden = false;
+        progress.value = 0;
+        status.textContent = '正在上传，设备状态暂不刷新…';
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) progress.value = 100 * event.loaded / event.total;
+        };
+        xhr.upload.onload = () => { status.textContent = '传输完成，正在等待 SD 卡保存确认…'; };
+        xhr.onload = () => {
+          if (xhr.status !== 201) {
+            status.textContent = '上传失败：' + (xhr.responseText || 'HTTP ' + xhr.status);
+            return;
+          }
+          progress.value = 100;
+          status.textContent = '保存成功：' + xhr.responseText;
+        };
+        xhr.onerror = () => { status.textContent = '连接中断，未收到 SD 卡保存确认。'; };
+        xhr.onloadend = () => {
+          button.disabled = false;
+          uploading = false;
+          refresh();
+        };
+        xhr.send(file);
+    });
     el('refresh').addEventListener('click', refresh);
     refresh();
     setInterval(refresh, 2000);
