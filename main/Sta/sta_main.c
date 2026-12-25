@@ -115,24 +115,27 @@ static void sta_init(void)
         Drv_Spiffs_Init();
     #endif
 
-    #if defined(PERIPHERAL_LVGL_ENABLE) && (PERIPHERAL_LVGL_ENABLE == 1)
-        Sta_Ui_HardWare_Init();
-    #endif
-
     #if defined(PERIPHERAL_ES8311_ENABLE) && (PERIPHERAL_ES8311_ENABLE == 1)
         App_Es8311_Init();
     #endif
 
-    ret = App_SD_Card_Init();
-    if (ret != ESP_OK) {
-        ESP_LOGW(TAG, "SD card init failed: %s", esp_err_to_name(ret));
-    }
+    #if defined(PERIPHERAL_SD_CARD_ENABLE) && (PERIPHERAL_SD_CARD_ENABLE == 1)
+        ret = App_SD_Card_Init();
+        if (ret != ESP_OK) {
+            ESP_LOGW(TAG, "SD card init failed: %s", esp_err_to_name(ret));
+        }
+    #endif
 
-    /* 异步联网，不阻塞按键状态机等待 IP。空 SSID 时不启动。 */
-    ret = App_Wifi_Init();
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(ret));
-    }
+    #if defined(PERIPHERAL_WIFI_ENABLE) && (PERIPHERAL_WIFI_ENABLE == 1)
+        ret = App_Wifi_Init();
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(ret));
+        }
+    #endif
+    
+    #if defined(PERIPHERAL_LVGL_ENABLE) && (PERIPHERAL_LVGL_ENABLE == 1)
+        Sta_Ui_HardWare_Init();
+    #endif
 
     /* 当全部有关xl9555的port初始化完成后，获取全部电平状态。 */
     #if defined(PERIPHERAL_XL9555_ENABLE) && (PERIPHERAL_XL9555_ENABLE == 1)

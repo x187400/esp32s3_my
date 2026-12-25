@@ -5,10 +5,14 @@
 #include "lvgl.h"
 
 
-/* SPIFFS 图片路径（spiffs/ 目录随固件烧录） */
-#define IMG_PATH_MUSIC      "/spiffs/app_music.png"
-#define IMG_PATH_COMPONENT1 "/spiffs/app_music1_component.png"
-#define IMG_PATH_COMPONENT2 "/spiffs/app_music2_component.png"
+/* SPIFFS 图片路径（main/spiffs_image/ 目录随 storage 分区烧录） */
+#define IMG_PATH_MUSIC_DISC     "/spiffs/music_icon/musicDisc.png"
+#define IMG_PATH_MUSICLIST      "/spiffs/music_icon/musiclist.png"
+#define IMG_PATH_PLAY_BLOCK     "/spiffs/music_icon/play-block.png"
+#define IMG_PATH_STOP           "/spiffs/music_icon/stop.png"
+#define IMG_PATH_PREVIOUS_TRACK "/spiffs/music_icon/previous-track.png"
+#define IMG_PATH_NEXT_TRACK     "/spiffs/music_icon/next-track.png"
+#define IMG_PATH_BACKUP         "/spiffs/general/backup.png"
 
 /* 初始化并挂载 SPIFFS（分区 label: storage，挂载点 /spiffs） */
 esp_err_t Drv_Spiffs_Init(void);

@@ -28,6 +28,8 @@ esp_err_t Drv_SD_Card_Init(void)
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = SPI2_HOST;  // 使用 Board 已初始化的总线，SDSPI mount 管理片选设备
+    /* 默认 20MHz 在部分杜邦线/SD 卡上容易读超时，先降到 10MHz 提高稳定性 */
+    host.max_freq_khz = 10000;
     sdspi_device_config_t dev_cfg = {
         .host_id = host.slot,
         .gpio_cs = SPI_TF_CS_PIN,
