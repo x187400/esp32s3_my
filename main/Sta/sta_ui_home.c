@@ -1,14 +1,42 @@
+#include <stdio.h>
 #include "drv_lcd.h"
 #include "drv_touch.h"
 #include "esp_lv_adapter.h"
+#include "app_wifi.h"
 #include "sta_ui_home.h"
 
 /* 竖屏 (240x320) 静态基础 UI：仅显示色块与文字。 */
+
+static lv_obj_t *s_time_label = NULL;
 
 static Sta_Ui_t staUiStruct = {
     .homePage = {NULL},
     .basePage = NULL,
 };
+
+static void sta_ui_set_time_label(const App_Time_t *time)
+{
+    if (s_time_label == NULL || time == NULL) {
+        return;
+    }
+
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%02u:%02u",
+             (unsigned)time->hour, (unsigned)time->minute);
+    lv_label_set_text(s_time_label, buf);
+}
+
+static void sta_time_update_cb(const App_Time_t *now)
+{
+    if (now == NULL) {
+        return;
+    }
+    if (esp_lv_adapter_lock(-1) != ESP_OK) {
+        return;
+    }
+    sta_ui_set_time_label(now);
+    esp_lv_adapter_unlock();
+}
 
 static void sta_home_struct(lv_obj_t * page)
 {
@@ -31,8 +59,9 @@ static void sta_home_struct(lv_obj_t * page)
 
     /* 第一个 text：time */
     lv_obj_t *l1 = lv_label_create(contant);
-    lv_label_set_text(l1, "time");
+    lv_label_set_text(l1, "--:--");
     lv_obj_set_style_text_color(l1, lv_color_hex(0xFFFFFF), 0);
+    s_time_label = l1;
 
     /* 第二个 text：你好（中文需要指定中文字体） */
     lv_obj_t *l2 = lv_label_create(contant);
@@ -138,6 +167,8 @@ void Sta_Ui_HardWare_Init(void)
     esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
     lv_indev_t *touch = esp_lv_adapter_register_touch(&touch_cfg);
     assert(touch != NULL);
+
+    App_Time_Update_Callback_Register(MINUTE|HOUR, sta_time_update_cb);
 
     Sta_Ui_Show();
 }

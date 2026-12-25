@@ -40,6 +40,9 @@ typedef struct {
 #define AUDIO_PLAY_CHUNK_SIZE 4096
 static uint8_t s_pcm_buf[AUDIO_PLAY_CHUNK_SIZE];
 
+static void app_audio_pause(void);
+static bool app_audio_resume(void);
+
 static void app_audio_status_set(Audio_State_t state, const char *song)
 {
     if (audio_status_lock != NULL) {
@@ -236,12 +239,36 @@ static void app_audio_play(const char *filename)
 
     if (stream_started && ret == ESP_OK) {
         size_t remaining = info.data_size;
-        while (remaining > 0) {
+        bool paused = false;
+        bool stopped = false;
+
+        while (remaining > 0 && !stopped) {
             Audio_Msg_t cmd_msg;
-            if (xQueueReceive(audio_cmd_queue, &cmd_msg, 0) == pdTRUE &&
-                (cmd_msg.cmd == AUDIO_CMD_STOP || cmd_msg.cmd == AUDIO_CMD_EXIT)) {
-                ESP_LOGI(TAG, "Playback stopped by command");
-                break;
+
+            /* 暂停时阻塞等命令；播放中非阻塞检查，避免影响供数。 */
+            BaseType_t got_cmd = paused
+                ? xQueueReceive(audio_cmd_queue, &cmd_msg, portMAX_DELAY)
+                : xQueueReceive(audio_cmd_queue, &cmd_msg, 0);
+            if (got_cmd == pdTRUE) {
+                if (cmd_msg.cmd == AUDIO_CMD_STOP || cmd_msg.cmd == AUDIO_CMD_EXIT) {
+                    ESP_LOGI(TAG, "Playback stopped by command");
+                    stopped = true;
+                    break;
+                }
+                if (cmd_msg.cmd == AUDIO_CMD_PAUSE && !paused) {
+                    app_audio_pause();
+                    paused = true;
+                } else if (cmd_msg.cmd == AUDIO_CMD_PLAY && paused) {
+                    if (!app_audio_resume()) {
+                        ret = ESP_FAIL;
+                        break;
+                    }
+                    paused = false;
+                }
+                continue;
+            }
+            if (paused) {
+                continue;
             }
 
             size_t to_read = remaining > AUDIO_PLAY_CHUNK_SIZE
@@ -289,6 +316,26 @@ static void app_audio_play(const char *filename)
     app_audio_status_set((stream_started && ret == ESP_OK)
                              ? AUDIO_STATE_IDLE : AUDIO_STATE_ERROR,
                          NULL);
+}
+
+static void app_audio_pause(void)
+{
+    Drv_ES8311_Mute(true);
+    Drv_Es8311_PA_Enable(false);
+    app_audio_status_set(AUDIO_STATE_PAUSED, NULL);
+    ESP_LOGI(TAG, "Playback paused");
+}
+
+static bool app_audio_resume(void)
+{
+    Drv_Es8311_PA_Enable(true);
+    if (Drv_ES8311_Mute(false) != ESP_OK) {
+        ESP_LOGE(TAG, "Resume unmute failed");
+        return false;
+    }
+    app_audio_status_set(AUDIO_STATE_PLAYING, NULL);
+    ESP_LOGI(TAG, "Playback resumed");
+    return true;
 }
 
 static void app_audio_task(void *pvParameters)
